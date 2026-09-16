@@ -55,9 +55,23 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
     balanceAfter = newBalance
   }
 
-  // ⚠️ DO NOT modify paymentsReceived here.
-  // It represents "amounts paid to the lender BEFORE ISAME took over"
-  // and is a static input to the collectable calculation.
+  // ── Update paymentsReceived counter (total collected by ISAME) ──
+  try {
+    await (payload.db as any).collections.accounts.updateOne(
+      { _id: account.id },
+      { $inc: { paymentsReceived: shouldApply ? paymentAmount : -paymentAmount } },
+    )
+  } catch {
+    const newReceived = Math.max(
+      0,
+      (account.paymentsReceived ?? 0) + (shouldApply ? paymentAmount : -paymentAmount),
+    )
+    await payload.update({
+      collection: 'accounts',
+      id: account.id,
+      data: { paymentsReceived: newReceived },
+    })
+  }
 
   try {
     await payload.update({

@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/Toast'
 import { ReceiptOCR } from '@/components/crm/ReceiptOCR'
 
@@ -32,6 +33,7 @@ export function RecordPaymentForm({
   const [receiptImage, setReceiptImage] = useState<File | null>(null)
 
   const { showToast } = useToast()
+  const router = useRouter()
   const isBankTransfer = method === 'bank_transfer' || method === 'online'
 
   const handleOCRExtracted = (data: any) => {

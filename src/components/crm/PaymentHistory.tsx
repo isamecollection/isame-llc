@@ -61,17 +61,20 @@ export function PaymentHistory({
     }
   }
 
-  // Calculate running balance for each payment (newest first)
-  let runningBalance = accountBalance || 0
+  // Prefer the immutable snapshot stored on each payment (balanceBefore/balanceAfter)
+  // Fall back to null for legacy payments created before snapshotting existed.
   const paymentsWithBalance = [...payments]
     .sort(
       (a, b) =>
         new Date(a.date || a.createdAt).getTime() - new Date(b.date || b.createdAt).getTime(),
     )
     .map((p) => {
-      const balanceBefore = runningBalance + (p.amount || 0)
-      runningBalance = Math.max(0, runningBalance - (p.amount || 0))
-      return { ...p, balanceBefore, balanceAfter: runningBalance }
+      const hasSnapshot = typeof p.balanceBefore === 'number' && typeof p.balanceAfter === 'number'
+      return {
+        ...p,
+        balanceBefore: hasSnapshot ? p.balanceBefore : null,
+        balanceAfter: hasSnapshot ? p.balanceAfter : null,
+      }
     })
     .reverse()
 
@@ -128,12 +131,16 @@ export function PaymentHistory({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-gray-500 dark:text-gray-400">
               <span>📅 {p.date ? new Date(p.date).toLocaleDateString() : '—'}</span>
               {p.reference && <span>🔢 {p.reference}</span>}
-              <span>
-                Before: <strong>${p.balanceBefore?.toLocaleString()}</strong>
-              </span>
-              <span>
-                → After: <strong>${p.balanceAfter?.toLocaleString()}</strong>
-              </span>
+              {typeof p.balanceBefore === 'number' ? (
+                <span>
+                  Before: <strong>${p.balanceBefore.toLocaleString()}</strong>
+                  {' → '}After: <strong>${p.balanceAfter?.toLocaleString()}</strong>
+                </span>
+              ) : (
+                <span className="italic text-gray-400">
+                  Balance snapshot unavailable (pre-upgrade payment)
+                </span>
+              )}
             </div>
             {p.notes && (
               <p

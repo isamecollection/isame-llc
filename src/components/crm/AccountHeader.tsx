@@ -60,7 +60,11 @@ export function AccountHeader({
           <div>
             <p className="text-xs text-gray-500">Paid</p>
             <p className="text-xl font-bold text-green-600">
-              ${account.paymentsReceived?.toLocaleString()}
+              $
+              {((account.totalCollectable ?? 0) - (account.currentBalance ?? 0)).toLocaleString(
+                undefined,
+                { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+              )}
             </p>
           </div>
           <div>

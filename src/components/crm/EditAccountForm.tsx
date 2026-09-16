@@ -27,7 +27,7 @@ export function EditAccountForm({
   const [initialAccount, setInitialAccount] = useState(
     account.initialAccount || account.originalBalance || '',
   )
-  const [paymentsReceived, setPaymentsReceived] = useState(account.paymentsReceived || '')
+  const paymentsReceived = account.paymentsReceived ?? 0
   const [method, setMethod] = useState(account.method || '')
   const [statusWithIsame, setStatusWithIsame] = useState(account.statusWithIsame || '')
   const [suitNo, setSuitNo] = useState(account.suitNo || '')
@@ -123,7 +123,6 @@ export function EditAccountForm({
       homePhone: homePhone || undefined,
       loanNo: loanNo || undefined,
       initialAccount: initial,
-      paymentsReceived: paid,
       method: method || undefined,
       statusWithIsame: statusWithIsame || undefined,
       fee20Percent,
@@ -284,16 +283,16 @@ export function EditAccountForm({
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-500 mb-0.5">
-              Payments Received $ (before collections)
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              value={paymentsReceived}
-              onChange={(e) => setPaymentsReceived(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
-            />
+            <label className="block text-xs text-gray-500 mb-0.5">Total Collected by ISAME</label>
+            <div className="w-full px-3 py-2 border rounded-lg bg-amber-50 dark:bg-amber-900/20 text-gray-900 dark:text-gray-100 text-sm">
+              $
+              {(account.paymentsReceived ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+              })}
+              <span className="text-xs text-gray-500 ml-2">
+                (read-only — updated automatically by payments)
+              </span>
+            </div>
           </div>
           <input
             placeholder="Method"
