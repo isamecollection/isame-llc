@@ -1,57 +1,70 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 
-const TIMEOUT_MINUTES = 30
+const WARN_MINUTES = 28
+const LOGOUT_MINUTES = 30
+const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'scroll', 'touchstart', 'mousemove']
 
 export function SessionTimeout() {
-  const router = useRouter()
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const warnRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const logoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [showWarning, setShowWarning] = useState(false)
 
-  const resetTimer = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    setShowWarning(false)
-
-    // Warn at 28 minutes
-    timeoutRef.current = setTimeout(
-      () => {
-        setShowWarning(true)
-      },
-      (TIMEOUT_MINUTES - 2) * 60 * 1000,
-    )
-
-    // Logout at 30 minutes
-    timeoutRef.current = setTimeout(
-      () => {
-        handleLogout()
-      },
-      TIMEOUT_MINUTES * 60 * 1000,
-    )
+  const clearTimers = () => {
+    if (warnRef.current) clearTimeout(warnRef.current)
+    if (logoutRef.current) clearTimeout(logoutRef.current)
+    warnRef.current = null
+    logoutRef.current = null
   }
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/users/logout', { method: 'POST' })
+      await fetch('/api/users/logout', { method: 'POST', credentials: 'include' })
     } catch {}
 
-    // Clear old cookies (both paths) and the new one
-    document.cookie = 'activeRole=; path=/crm; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax'
-    document.cookie = 'activeRole=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax'
-    document.cookie = 'x-active-role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax'
-    document.cookie = 'payload-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    // Clear all cookie variants (old + new names, both paths)
+    const expired = '; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax'
+    document.cookie = `activeRole=; path=/crm${expired}`
+    document.cookie = `activeRole=; path=/${expired}`
+    document.cookie = `x-active-role=; path=/crm${expired}`
+    document.cookie = `x-active-role=; path=/${expired}`
+    document.cookie = `payload-token=; path=/${expired}`
+    document.cookie = `payload-token=; path=/crm${expired}`
 
-    router.push('/crm/login')
+    // HARD navigation — forces full page reload and clears the sidebar
+    window.location.href = '/crm/login'
+  }
+
+  const resetTimer = () => {
+    clearTimers()
+    setShowWarning(false)
+
+    // Warning timer
+    warnRef.current = setTimeout(
+      () => {
+        setShowWarning(true)
+      },
+      WARN_MINUTES * 60 * 1000,
+    )
+
+    // Logout timer
+    logoutRef.current = setTimeout(
+      () => {
+        handleLogout()
+      },
+      LOGOUT_MINUTES * 60 * 1000,
+    )
   }
 
   useEffect(() => {
-    const events = ['mousedown', 'keydown', 'scroll', 'touchstart']
-    events.forEach((event) => window.addEventListener(event, resetTimer))
+    ACTIVITY_EVENTS.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }))
     resetTimer()
+
     return () => {
-      events.forEach((event) => window.removeEventListener(event, resetTimer))
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+      ACTIVITY_EVENTS.forEach((ev) => window.removeEventListener(ev, resetTimer))
+      clearTimers()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return showWarning ? (

@@ -9,6 +9,7 @@ import { QuickLogPopup } from '@/components/QuickLogPopup'
 import { LogoutButton } from '@/components/crm/LogoutButton'
 import { SessionTimeout } from '@/components/crm/SessionTimeout'
 import { OfflineIndicator } from '@/components/crm/OfflineIndicator'
+import { SessionGuard } from '@/components/crm/SessionGuard'
 import { PWAInstallButton } from '@/components/crm/PWAInstallButton'
 import Link from 'next/link'
 import {
@@ -81,6 +82,7 @@ export default async function CrmRootLayout({ children }: { children: React.Reac
   return (
     <>
       <QuickLogProvider>
+        <SessionGuard />
         <div className="flex min-h-screen bg-slate-100 dark:bg-gray-900">
           {/* Desktop sidebar */}
           <aside className="hidden lg:flex lg:flex-col w-64 bg-slate-800 dark:bg-gray-800 p-4 space-y-2 overflow-y-auto">
