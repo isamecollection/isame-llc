@@ -2107,20 +2107,27 @@ export interface Account {
   createdAt: string;
 }
 /**
- * Audit log of manual balance adjustments
+ * Audit log of manual balance adjustments (Requires Admin approval)
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "balance-adjustments".
  */
 export interface BalanceAdjustment {
   id: string;
+  /**
+   * The account this adjustment applies to.
+   */
   account: string | Account;
+  /**
+   * Adjustments only affect the account balance when Approved by an Admin.
+   */
+  status: 'pending' | 'approved' | 'rejected';
   /**
    * Balance before the adjustment
    */
   previousBalance: number;
   /**
-   * Balance after the adjustment
+   * The target balance after adjustment
    */
   newBalance: number;
   /**
@@ -2131,7 +2138,14 @@ export interface BalanceAdjustment {
    * Why is this adjustment being made? Include ticket/ref numbers.
    */
   reason: string;
+  /**
+   * User who requested the adjustment
+   */
   adjustedBy: string | User;
+  /**
+   * Admin who approved this adjustment
+   */
+  approvedBy?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -2344,6 +2358,10 @@ export interface LegalCase {
   judgment?: {
     amount?: number | null;
     date?: string | null;
+    /**
+     * Date the defendant was ordered to pay in full by
+     */
+    paymentDeadline?: string | null;
     interestRate?: number | null;
   };
   notes?: string | null;
@@ -3865,11 +3883,13 @@ export interface AccountsSelect<T extends boolean = true> {
  */
 export interface BalanceAdjustmentsSelect<T extends boolean = true> {
   account?: T;
+  status?: T;
   previousBalance?: T;
   newBalance?: T;
   delta?: T;
   reason?: T;
   adjustedBy?: T;
+  approvedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -4009,6 +4029,7 @@ export interface LegalCasesSelect<T extends boolean = true> {
     | {
         amount?: T;
         date?: T;
+        paymentDeadline?: T;
         interestRate?: T;
       };
   notes?: T;

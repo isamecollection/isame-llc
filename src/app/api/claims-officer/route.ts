@@ -1,8 +1,23 @@
 import { getPayload } from '@/payload'
+import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { getActiveRole } from '@/lib/getActiveRole' // <-- Import this
 
 export async function GET() {
   const payload = await getPayload()
+  const headersList = await headers()
+
+  // 1. Auth Check
+  const { user } = await payload.auth({ headers: headersList })
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  // 2. Role Check
+  const activeRole = await getActiveRole(user)
+  if (!['claims-officer', 'court-agent', 'admin'].includes(activeRole)) {
+    return NextResponse.json({ error: 'Forbidden: Legal access required' }, { status: 403 })
+  }
 
   // 1. Pending Review - Accounts sent to legal by collectors
   const pendingAccounts = await payload.find({

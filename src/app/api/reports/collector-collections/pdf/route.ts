@@ -3,6 +3,7 @@ import { headers } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveRole } from '@/lib/getActiveRole'
 import jsPDF from 'jspdf'
+import { applyWatermark } from '@/lib/pdf/watermark'
 import autoTable from 'jspdf-autotable'
 
 export async function GET(request: NextRequest) {
@@ -327,6 +328,12 @@ export async function GET(request: NextRequest) {
       footStyles: { fillColor: [200, 220, 240], textColor: [20, 20, 20], fontStyle: 'bold' },
     })
   }
+
+  // ── NEW: APPLY WATERMARK ──
+  applyWatermark(doc, {
+    mode: 'internal', // Collector reports are internal
+    logoPosition: 'none', // The report already has its own logo header!
+  })
 
   const pdfBuffer = Buffer.from(doc.output('arraybuffer'))
   const fname = `collector-collections-${from || 'all'}-to-${to || 'all'}.pdf`

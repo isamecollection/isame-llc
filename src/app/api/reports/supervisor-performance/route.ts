@@ -2,6 +2,7 @@ import { getPayload } from '@/payload'
 import { headers } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { getHighestRole, canViewAgentStats } from '@/lib/permissions'
+import { applyWatermark, fetchLogoAsBase64 } from '@/lib/pdf/watermark'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)

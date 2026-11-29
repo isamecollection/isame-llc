@@ -1,12 +1,30 @@
 import { getPayload } from '@/payload'
+import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import fs from 'fs'
-import path from 'path'
+import { getActiveRole } from '@/lib/getActiveRole'
+import { fetchLogoAsBase64, applyWatermark } from '@/lib/pdf/watermark'
+import { resolveDisposition, pdfHeaders } from '@/lib/pdf/disposition'
 
-export async function GET() {
+export async function GET(request: Request) {
   const payload = await getPayload()
+  const headersList = await headers()
+  const { user } = await payload.auth({ headers: headersList })
+
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const activeRole = await getActiveRole(user)
+  const isManagement = ['admin', 'crm-manager', 'supervisor'].includes(activeRole)
+
+  if (!isManagement) {
+    return NextResponse.json({ error: 'Forbidden: Management access required' }, { status: 403 })
+  }
+
+  const { searchParams } = new URL(request.url)
+  const disposition = resolveDisposition(searchParams.get('disposition'), 'attachment')
 
   // Fetch all clients
   const clients = await payload.find({
@@ -15,13 +33,11 @@ export async function GET() {
   })
 
   const rows: any[] = []
-
   for (const client of clients.docs) {
-    // Get ALL accounts for this client (fix pagination)
     const accounts = await payload.find({
       collection: 'accounts',
       where: { client: { equals: client.id } },
-      limit: 9999, // ← ADD THIS
+      limit: 9999,
     })
 
     let totalCollectable = 0
@@ -30,18 +46,13 @@ export async function GET() {
     let totalIsameCharge = 0
 
     for (const account of accounts.docs) {
-      const collectable = account.totalCollectable || 0
-      const collected = account.paymentsReceived || 0
-      const outstanding = account.currentBalance || 0
-      const fee = account.fee20Percent || 0
-
-      totalCollectable += collectable
-      totalCollected += collected
-      totalOutstanding += outstanding
-      totalIsameCharge += fee
+      totalCollectable += account.totalCollectable || 0
+      totalCollected += account.paymentsReceived || 0
+      totalOutstanding += account.currentBalance || 0
+      totalIsameCharge += account.fee20Percent || 0
     }
 
-    // Anonymize client name
+    // Anonymize client name for the report
     const originalName = client.name || 'Unknown'
     let anonymized = ''
     if (originalName.length > 1) {
@@ -63,25 +74,31 @@ export async function GET() {
   // Create PDF
   const doc = new jsPDF()
 
-  // Logo (if available)
-  let logoBase64 = ''
+  // 1. Fetch Logo Centrally
+  let logoUrl = '/isame-logo-gold.png'
   try {
-    const logoPath = path.join(process.cwd(), 'public', 'icon-192.png')
-    const logoData = fs.readFileSync(logoPath)
-    logoBase64 = `data:image/png;base64,${logoData.toString('base64')}`
-  } catch {}
+    const settings = await payload.findGlobal({ slug: 'settings', depth: 2 })
+    if ((settings as any)?.logo?.url) {
+      logoUrl = (settings as any).logo.url
+    }
+  } catch (e) {
+    // Fallback remains /isame-logo-gold.png
+  }
 
-  if (logoBase64) {
-    doc.addImage(logoBase64, 'PNG', 14, 10, 20, 20)
+  const { base64, format } = await fetchLogoAsBase64(logoUrl, request.url)
+
+  // 2. Draw Header Logo Manually (24mm to match Client Report)
+  if (base64) {
+    doc.addImage(base64, format, 14, 8, 24, 24)
   }
 
   // Company info
   doc.setFontSize(11)
-  doc.text('Isame Credit Collection', 40, 14)
+  doc.text('Isame Credit Collection', 42, 14)
   doc.setFontSize(9)
-  doc.text('Hasy Mejia', 40, 19)
-  doc.text('hasly.mejia@isame.co | +501 600-6106', 40, 24)
-  doc.text('www.isame.co', 40, 29)
+  doc.text('Hasy Mejia', 42, 19)
+  doc.text('hasly.mejia@isame.co | +501 600-6106', 42, 24)
+  doc.text('www.isame.co', 42, 29)
 
   doc.setDrawColor(200)
   doc.line(14, 35, 196, 35)
@@ -90,7 +107,7 @@ export async function GET() {
   doc.setFontSize(14)
   doc.text('Client Recovery Report', 14, 44)
 
-  // Table - updated headers with Total Collectable
+  // Table
   autoTable(doc, {
     startY: 50,
     head: [
@@ -119,11 +136,14 @@ export async function GET() {
     pageHeight - 10,
   )
 
+  // 3. Apply Internal Watermark (Text only, logo is in header)
+  applyWatermark(doc, {
+    mode: 'internal',
+    logoPosition: 'none',
+  })
+
   const pdfBuffer = Buffer.from(doc.output('arraybuffer'))
   return new NextResponse(pdfBuffer, {
-    headers: {
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': 'attachment; filename="isame-client-report.pdf"',
-    },
+    headers: pdfHeaders('isame-client-report.pdf', disposition),
   })
 }

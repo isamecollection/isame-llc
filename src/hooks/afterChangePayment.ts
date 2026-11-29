@@ -1,4 +1,5 @@
 import type { CollectionAfterChangeHook } from 'payload'
+import { ObjectId } from 'mongodb'
 
 export const afterChangePayment: CollectionAfterChangeHook = async ({
   doc,
@@ -35,10 +36,11 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
 
   try {
     const result = await (payload.db as any).collections.accounts.findOneAndUpdate(
-      { _id: account.id },
+      { _id: new ObjectId(account.id) }, // <-- FIXED
       { $inc: { currentBalance: delta } },
       { returnDocument: 'after' },
     )
+    // .
     const updated = result?.value ?? result
     if (updated?.currentBalance !== undefined) {
       balanceAfter = Math.round(updated.currentBalance * 100) / 100
@@ -58,7 +60,7 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
   // ── Update paymentsReceived counter (total collected by ISAME) ──
   try {
     await (payload.db as any).collections.accounts.updateOne(
-      { _id: account.id },
+      { _id: new ObjectId(account.id) }, // <-- FIXED
       { $inc: { paymentsReceived: shouldApply ? paymentAmount : -paymentAmount } },
     )
   } catch {

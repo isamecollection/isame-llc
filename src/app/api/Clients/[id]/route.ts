@@ -1,12 +1,30 @@
 import { getPayload } from '@/payload'
+import { headers } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
+import { getActiveRole } from '@/lib/getActiveRole'
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const payload = await getPayload()
+  const headersList = await headers()
+  const { user } = await payload.auth({ headers: headersList })
+
+  // 1. Authentication Check
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  // 2. Authorization Check (Admin and CRM-Manager only)
+  const activeRole = await getActiveRole(user)
+  if (!['admin', 'crm-manager'].includes(activeRole)) {
+    return NextResponse.json(
+      { error: 'Forbidden: Admin or Manager access required' },
+      { status: 403 },
+    )
+  }
+
   const { id } = await params
   const body = await request.json()
   const { updateAccountPrefixes, oldPrefix, ...clientData } = body
-
-  const payload = await getPayload()
 
   try {
     // Update the client

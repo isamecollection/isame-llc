@@ -25,21 +25,9 @@ export function AccountDocumentsSection({ accountId }: { accountId: string }) {
     fetchDocuments()
   }, [accountId])
 
-  // Helper to get correct URL for any file type
-  const getFileUrl = (doc: any) => {
-    const url = doc.document?.url || ''
-    const mimeType = doc.document?.mimeType || ''
-    const isPDF = mimeType === 'application/pdf' || url.endsWith('.pdf')
-    if (isPDF && url.includes('/image/upload/')) {
-      return url.replace('/image/upload/', '/raw/upload/')
-    }
-    return url
-  }
-
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!file) return showToast('Please select a file', 'error')
-
     setUploading(true)
 
     const formData = new FormData()
@@ -138,33 +126,47 @@ export function AccountDocumentsSection({ accountId }: { accountId: string }) {
           <p className="text-gray-500 dark:text-gray-400">No documents uploaded.</p>
         ) : (
           <div className="divide-y divide-gray-200 dark:divide-gray-700">
-            {documents.map((doc: any) => (
-              <div key={doc.id} className="py-2 flex items-center justify-between">
-                <div>
-                  <a
-                    href={`/api/documents/download/${doc.id}`}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+            {documents.map((doc: any) => {
+              // Detect if file is previewable (PDF or Image)
+              const mimeType = doc.document?.mimeType || ''
+              const isPreviewable = mimeType === 'application/pdf' || mimeType.startsWith('image/')
+
+              // Build href: append ?disposition=inline for previewable files
+              const href = `/api/documents/download/${doc.id}${
+                isPreviewable ? '?disposition=inline' : ''
+              }`
+
+              return (
+                <div key={doc.id} className="py-2 flex items-center justify-between">
+                  <div>
+                    <a
+                      href={href}
+                      target={isPreviewable ? '_blank' : undefined}
+                      rel={isPreviewable ? 'noopener noreferrer' : undefined}
+                      download={!isPreviewable ? true : undefined}
+                      className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    >
+                      {doc.document?.filename || 'Document'}
+                    </a>
+                    {doc.description && (
+                      <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                        – {doc.description}
+                      </span>
+                    )}
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Uploaded {new Date(doc.createdAt).toLocaleString()} by{' '}
+                      {(doc.uploadedBy as any)?.name || 'Unknown'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDelete(doc.id)}
+                    className="text-red-600 dark:text-red-400 hover:underline text-sm"
                   >
-                    {doc.document?.filename || 'Document'}
-                  </a>
-                  {doc.description && (
-                    <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                      – {doc.description}
-                    </span>
-                  )}
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Uploaded {new Date(doc.createdAt).toLocaleString()} by{' '}
-                    {(doc.uploadedBy as any)?.name || 'Unknown'}
-                  </p>
+                    Delete
+                  </button>
                 </div>
-                <button
-                  onClick={() => handleDelete(doc.id)}
-                  className="text-red-600 dark:text-red-400 hover:underline text-sm"
-                >
-                  Delete
-                </button>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

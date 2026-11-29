@@ -92,16 +92,23 @@ export const LegalCases: CollectionConfig = {
         { name: 'outcome', type: 'text' },
       ],
     },
+    // ... other fields above this ...
+
     {
       name: 'judgment',
       type: 'group',
       fields: [
         { name: 'amount', type: 'number' },
         { name: 'date', type: 'date' },
+        {
+          name: 'paymentDeadline', // <-- NEW FIELD ADDED HERE
+          type: 'date',
+          admin: { description: 'Date the defendant was ordered to pay in full by' },
+        },
         { name: 'interestRate', type: 'number' },
       ],
     },
     { name: 'notes', type: 'textarea' },
   ],
-  timestamps: true,
+  timestamps: true, // <-- THIS STAYS EXACTLY WHERE IT IS
 }

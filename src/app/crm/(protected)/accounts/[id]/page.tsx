@@ -27,6 +27,7 @@ import { headers, cookies } from 'next/headers'
 import { getActiveRole } from '@/lib/getActiveRole'
 import { logAudit } from '@/lib/auditLogger'
 import { AdjustBalanceForm } from '@/components/crm/AdjustBalanceForm'
+import { LegalDocumentGenerator } from '@/components/crm/LegalDocumentGenerator'
 import {
   isLimitedView,
   canManageLegal,
@@ -136,7 +137,21 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
       recentAdjustments = []
     }
   }
-
+  // ── Fetch Active Legal Case (for Document Generator) ──
+  let activeLegalCase: any = null
+  if (manageLegal) {
+    try {
+      const legalCases = await payload.find({
+        collection: 'legal-cases',
+        where: { account: { equals: account.id } },
+        limit: 1,
+        sort: '-createdAt',
+      })
+      activeLegalCase = legalCases.docs[0]
+    } catch {
+      activeLegalCase = null
+    }
+  }
   const tabs: { label: string; content: React.ReactNode }[] = []
 
   if (clientView) {
@@ -215,6 +230,8 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
             <LegalCaseView accountId={account.id} />
             <LegalCaseForm accountId={account.id} />
             <CourtEventsManager accountId={account.id} />
+            {/* 👇 ADD IT HERE */}
+            <LegalDocumentGenerator accountId={account.id} legalCaseId={activeLegalCase?.id} />
           </div>
         ),
       })
@@ -283,6 +300,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
               <>
                 <LegalCaseForm accountId={account.id} />
                 <CourtEventsManager accountId={account.id} />
+                <LegalDocumentGenerator accountId={account.id} legalCaseId={activeLegalCase?.id} />
               </>
             )}
           </div>
@@ -368,16 +386,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
       )}
 
       <Tabs tabs={tabs} />
-      {fullAccess && (
-        <div className="mt-4">
-          <a
-            href={`/crm/accounts/${account.id}/merge`}
-            className="text-red-600 dark:text-red-400 hover:underline text-sm"
-          >
-            Merge Account
-          </a>
-        </div>
-      )}
+      {fullAccess && <div className="mt-4"></div>}
     </div>
   )
 }
