@@ -93,18 +93,20 @@ export default async function CrmRootLayout({ children }: { children: React.Reac
             </div>
 
             <NavLink href="/crm/dashboard">🏠 Dashboard</NavLink>
-            <NavLink href="/crm/accounts">📁 Accounts</NavLink>
-            {activeRole === 'collector' && (
-              <NavLink href="/crm/collector-queue">📋 My Queue</NavLink>
-            )}
-            {activeRole === 'court-agent' && (
-              <NavLink href="/crm/court-queue">⚖️ Court Queue</NavLink>
-            )}
+
+            {/* Only show generic "Accounts" for roles that DON'T have a dedicated queue */}
+            {!['collector', 'court-agent', 'process-server', 'claims-officer'].includes(
+              activeRole,
+            ) && <NavLink href="/crm/accounts">📁 Accounts</NavLink>}
+
+            {/* Dedicated Queue links for specific roles (pointing to the filtered Accounts page) */}
+            {activeRole === 'collector' && <NavLink href="/crm/accounts">📋 My Queue</NavLink>}
+            {activeRole === 'court-agent' && <NavLink href="/crm/accounts">⚖️ Court Queue</NavLink>}
             {activeRole === 'process-server' && (
-              <NavLink href="/crm/service-queue">📬 Service Queue</NavLink>
+              <NavLink href="/crm/accounts">📬 Service Queue</NavLink>
             )}
             {activeRole === 'claims-officer' && (
-              <NavLink href="/crm/claims-queue">📜 Claims Queue</NavLink>
+              <NavLink href="/crm/accounts">📜 Claims Queue</NavLink>
             )}
             <NavLink href="/crm/calendar">📅 Calendar</NavLink>
             {showManagement && (
