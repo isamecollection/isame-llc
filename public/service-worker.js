@@ -1,4 +1,4 @@
-const CACHE_NAME = 'isame-crm-v3'
+const CACHE_NAME = 'isame-crm-v4' // Bumped to v4 to force clear old broken caches
 const API_CACHE = 'isame-api-v1'
 const SYNC_QUEUE = 'isame-sync-queue'
 
@@ -22,46 +22,66 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((names) => {
-      return Promise.all(
-        names.filter((n) => n !== CACHE_NAME && n !== API_CACHE).map((n) => caches.delete(n)),
-      )
+      return Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)))
     }),
   )
   self.clients.claim()
 })
 
-// Fetch - Network first, cache fallback
+// Fetch
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
 
-  // Skip non-GET and chrome extensions
-  if (request.method !== 'GET' || url.protocol === 'chrome-extension:') return
+  // 1. NEVER intercept non-GET requests. Fixes POST /api/payments 500 error.
+  if (request.method !== 'GET') return
 
-  // API requests - network first, cache fallback
+  // 2. Skip non-http(s)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return
+
+  // 3. API requests: Network ONLY. Do not cache.
+  // Caching API GETs causes stale balances after payments.
   if (url.pathname.startsWith('/api/')) {
+    event.respondWith(fetch(request))
+    return
+  }
+
+  // 4. Page requests (Navigation): Network first, cache fallback.
+  if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone()
-          caches.open(API_CACHE).then((cache) => cache.put(request, clone))
+          if (response && response.status === 200) {
+            const clone = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
+          }
           return response
         })
-        .catch(() => caches.match(request)),
+        .catch(() => caches.match(request).then((r) => r || caches.match('/crm/login'))),
     )
     return
   }
 
-  // Page requests - network first, cache fallback
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        const clone = response.clone()
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
-        return response
-      })
-      .catch(() => caches.match(request).then((r) => r || caches.match('/'))),
-  )
+  // 5. Static assets (JS, CSS, Images): Cache first.
+  if (
+    url.origin === self.location.origin &&
+    /\.(js|css|png|jpe?g|svg|webp|ico|woff2?)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((res) => {
+            if (res && res.status === 200) {
+              const clone = res.clone()
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
+            }
+            return res
+          }),
+      ),
+    )
+    return
+  }
 })
 
 // Listen for sync events when back online
@@ -86,7 +106,6 @@ async function syncPendingChanges() {
         body: JSON.stringify(change.body),
       })
       if (response.ok) {
-        // Remove from queue on success
         const deleteTx = db.transaction('changes', 'readwrite')
         deleteTx.objectStore('changes').delete(change.id)
         await deleteTx.complete
