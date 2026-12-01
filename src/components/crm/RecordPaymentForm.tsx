@@ -97,6 +97,8 @@ export function RecordPaymentForm({
 
     if (res.ok) {
       const data = await res.json()
+      // Re-run the server component so balance + payment list update instantly
+      router.refresh()
       showToast('Payment recorded!')
       setReceiptUrl(data.receiptUrl)
       setPaymentSuccess(true)
