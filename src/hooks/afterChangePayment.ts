@@ -8,7 +8,7 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
 }) => {
   const { payload } = req
 
-  // 1. Prevent infinite loops (MUST match the context key used below)
+  // Prevent infinite loops
   if (req.context?.__paymentHookSkip) return doc
 
   const wasCompleted = previousDoc?.status === 'completed'
@@ -39,8 +39,7 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
   const newBalance = Math.max(0, Math.round((currentBalance + balanceDelta) * 100) / 100)
   const newPaymentsReceived = Math.max(0, Math.round((paymentsReceived + paymentDelta) * 100) / 100)
 
-  // 2. Update account with both new values atomically using Payload's native update
-  // This works perfectly on MongoDB and avoids raw driver issues.
+  // Update account atomically
   await payload.update({
     collection: 'accounts',
     id: account.id,
@@ -48,10 +47,10 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
       currentBalance: newBalance,
       paymentsReceived: newPaymentsReceived,
     },
-    context: { __paymentHookSkip: true }, // Fixed context key
+    context: { __paymentHookSkip: true },
   })
 
-  // 3. Update payment with balance snapshot
+  // Update payment snapshot
   try {
     await payload.update({
       collection: 'payments',
@@ -66,7 +65,7 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
     console.error('Failed to update payment snapshot:', err)
   }
 
-  // 4. Log event
+  // Log event
   await payload.create({
     collection: 'events',
     data: {
@@ -75,13 +74,13 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
       data: {
         paymentId: doc.id,
         amount: paymentAmount,
-        balanceBefore: currentBalance, // Explicitly map the variable
-        balanceAfter: newBalance, // Explicitly map the variable
+        balanceBefore: currentBalance,
+        balanceAfter: newBalance,
       },
     },
   })
 
-  // 5. Update account status if balance is paid off
+  // Update account status
   if (shouldApply && newBalance <= 0) {
     await payload.update({
       collection: 'accounts',

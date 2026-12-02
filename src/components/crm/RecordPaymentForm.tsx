@@ -94,11 +94,17 @@ export function RecordPaymentForm({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-
     if (res.ok) {
       const data = await res.json()
-      // Re-run the server component so balance + payment list update instantly
+
+      // 1. Refresh the page so balance + payment list update instantly
       router.refresh()
+
+      // 2. Auto-open the receipt in a new tab for printing
+      if (data.receiptUrl) {
+        window.open(data.receiptUrl, '_blank')
+      }
+
       showToast('Payment recorded!')
       setReceiptUrl(data.receiptUrl)
       setPaymentSuccess(true)
