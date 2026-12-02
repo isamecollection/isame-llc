@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/Toast'
 import { ReceiptOCR } from '@/components/crm/ReceiptOCR'
@@ -22,6 +22,8 @@ export function RecordPaymentForm({
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [submitting, setSubmitting] = useState(false)
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null)
+  const [showReceiptModal, setShowReceiptModal] = useState(false)
+  const receiptFrameRef = useRef<HTMLIFrameElement>(null)
   const [paymentSuccess, setPaymentSuccess] = useState(false)
 
   const [bankFrom, setBankFrom] = useState('')
@@ -96,17 +98,10 @@ export function RecordPaymentForm({
     })
     if (res.ok) {
       const data = await res.json()
-
-      // 1. Refresh the page so balance + payment list update instantly
       router.refresh()
-
-      // 2. Auto-open the receipt in a new tab for printing
-      if (data.receiptUrl) {
-        window.open(data.receiptUrl, '_blank')
-      }
-
       showToast('Payment recorded!')
       setReceiptUrl(data.receiptUrl)
+      setShowReceiptModal(true)
       setPaymentSuccess(true)
       setAmount('')
       setReference('')
@@ -339,6 +334,55 @@ export function RecordPaymentForm({
           >
             Record another payment
           </button>
+        </div>
+      )}
+      {showReceiptModal && receiptUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-2xl flex flex-col max-h-[90vh]">
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-gray-700">
+              <h3 className="text-lg font-semibold">Payment Receipt</h3>
+              <button
+                onClick={() => setShowReceiptModal(false)}
+                className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Embedded PDF */}
+            <div className="flex-1 overflow-hidden">
+              <iframe
+                ref={receiptFrameRef}
+                src={receiptUrl}
+                title="Payment Receipt"
+                className="w-full h-[60vh] border-0"
+              />
+            </div>
+
+            {/* Footer actions */}
+            <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+              <a
+                href={receiptUrl}
+                download
+                className="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600"
+              >
+                💾 Download
+              </a>
+              <button
+                onClick={() => receiptFrameRef.current?.contentWindow?.print()}
+                className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                🖨️ Print
+              </button>
+              <button
+                onClick={() => setShowReceiptModal(false)}
+                className="px-4 py-2 text-sm font-medium bg-green-600 text-white rounded-lg hover:bg-green-700"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
