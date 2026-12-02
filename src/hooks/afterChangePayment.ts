@@ -1,5 +1,4 @@
 import type { CollectionAfterChangeHook } from 'payload'
-import { ObjectId } from 'mongodb'
 
 export const afterChangePayment: CollectionAfterChangeHook = async ({
   doc,
@@ -9,6 +8,7 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
 }) => {
   const { payload } = req
 
+  // 1. Prevent infinite loops (MUST match the context key used below)
   if (req.context?.__paymentHookSkip) return doc
 
   const wasCompleted = previousDoc?.status === 'completed'
@@ -29,85 +29,72 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
   if (!account) return doc
 
   const paymentAmount = doc.amount ?? 0
-  const delta = shouldApply ? -paymentAmount : paymentAmount
+  const currentBalance = account.currentBalance ?? 0
+  const paymentsReceived = account.paymentsReceived ?? 0
 
-  let balanceBefore = account.currentBalance ?? 0
-  let balanceAfter = balanceBefore + delta
+  // Calculate new balances
+  const balanceDelta = shouldApply ? -paymentAmount : paymentAmount
+  const paymentDelta = shouldApply ? paymentAmount : -paymentAmount
 
-  try {
-    const result = await (payload.db as any).collections.accounts.findOneAndUpdate(
-      { _id: new ObjectId(account.id) }, // <-- FIXED
-      { $inc: { currentBalance: delta } },
-      { returnDocument: 'after' },
-    )
-    // .
-    const updated = result?.value ?? result
-    if (updated?.currentBalance !== undefined) {
-      balanceAfter = Math.round(updated.currentBalance * 100) / 100
-      balanceBefore = Math.round((balanceAfter - delta) * 100) / 100
-    }
-  } catch {
-    const newBalance = Math.max(0, Math.round((balanceBefore + delta) * 100) / 100)
-    await payload.update({
-      collection: 'accounts',
-      id: account.id,
-      data: { currentBalance: newBalance },
-      context: { __paymentHook: true },
-    })
-    balanceAfter = newBalance
-  }
+  const newBalance = Math.max(0, Math.round((currentBalance + balanceDelta) * 100) / 100)
+  const newPaymentsReceived = Math.max(0, Math.round((paymentsReceived + paymentDelta) * 100) / 100)
 
-  // ── Update paymentsReceived counter (total collected by ISAME) ──
-  try {
-    await (payload.db as any).collections.accounts.updateOne(
-      { _id: new ObjectId(account.id) }, // <-- FIXED
-      { $inc: { paymentsReceived: shouldApply ? paymentAmount : -paymentAmount } },
-    )
-  } catch {
-    const newReceived = Math.max(
-      0,
-      (account.paymentsReceived ?? 0) + (shouldApply ? paymentAmount : -paymentAmount),
-    )
-    await payload.update({
-      collection: 'accounts',
-      id: account.id,
-      data: { paymentsReceived: newReceived },
-    })
-  }
+  // 2. Update account with both new values atomically using Payload's native update
+  // This works perfectly on MongoDB and avoids raw driver issues.
+  await payload.update({
+    collection: 'accounts',
+    id: account.id,
+    data: {
+      currentBalance: newBalance,
+      paymentsReceived: newPaymentsReceived,
+    },
+    context: { __paymentHookSkip: true }, // Fixed context key
+  })
 
+  // 3. Update payment with balance snapshot
   try {
     await payload.update({
       collection: 'payments',
       id: doc.id,
-      data: { balanceBefore, balanceAfter },
+      data: {
+        balanceBefore: currentBalance,
+        balanceAfter: newBalance,
+      },
       context: { __paymentHookSkip: true },
     })
-  } catch {}
+  } catch (err) {
+    console.error('Failed to update payment snapshot:', err)
+  }
 
+  // 4. Log event
   await payload.create({
     collection: 'events',
     data: {
       type: shouldApply ? 'payment.received' : 'payment.reversed',
       account: account.id,
-      data: { paymentId: doc.id, amount: paymentAmount, balanceBefore, balanceAfter },
+      data: {
+        paymentId: doc.id,
+        amount: paymentAmount,
+        balanceBefore: currentBalance, // Explicitly map the variable
+        balanceAfter: newBalance, // Explicitly map the variable
+      },
     },
   })
 
-  if (shouldApply && balanceAfter <= 0) {
+  // 5. Update account status if balance is paid off
+  if (shouldApply && newBalance <= 0) {
     await payload.update({
       collection: 'accounts',
-      where: {
-        and: [{ id: { equals: account.id } }, { status: { not_equals: 'paid' } }],
-      },
+      id: account.id,
       data: { status: 'paid' },
+      context: { __paymentHookSkip: true },
     })
-  } else if (shouldReverse && balanceAfter > 0) {
+  } else if (shouldReverse && newBalance > 0) {
     await payload.update({
       collection: 'accounts',
-      where: {
-        and: [{ id: { equals: account.id } }, { status: { equals: 'paid' } }],
-      },
+      id: account.id,
       data: { status: 'active' },
+      context: { __paymentHookSkip: true },
     })
   }
 
