@@ -102,7 +102,6 @@ export function RecordPaymentForm({
       router.refresh()
       showToast('Payment recorded!')
 
-      // NEW: Generate the exact URL for the modal using the doc ID
       const paymentId = data.doc?.id || data.id
       if (paymentId) {
         setReceiptUrl(`/api/payments/receipt/${paymentId}?disposition=inline`)
@@ -147,7 +146,164 @@ export function RecordPaymentForm({
 
       {!paymentSuccess ? (
         <form onSubmit={handleSubmit} className="space-y-3">
-          {/* ... (Keep all your existing form inputs exactly as they are) ... */}
+          {/* OCR Section - only for bank transfers */}
+          {isBankTransfer && <ReceiptOCR onDataExtracted={handleOCRExtracted} />}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Amount *
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                  placeholder="0.00"
+                  className="w-full pl-7 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Date
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Method
+              </label>
+              <select
+                value={method}
+                onChange={(e) => setMethod(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+              >
+                <option value="cash">Cash</option>
+                <option value="check">Check</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="online">Online Payment</option>
+                <option value="credit_card">Credit Card</option>
+                <option value="debit_card">Debit Card</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Reference #
+              </label>
+              <input
+                type="text"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="Check #, Trans ID"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+              />
+            </div>
+          </div>
+
+          {isBankTransfer && (
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                🏦 Bank Transfer Details
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Bank From
+                  </label>
+                  <input
+                    type="text"
+                    value={bankFrom}
+                    onChange={(e) => setBankFrom(e.target.value)}
+                    placeholder="e.g. Heritage Bank"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Account # From
+                  </label>
+                  <input
+                    type="text"
+                    value={accountFrom}
+                    onChange={(e) => setAccountFrom(e.target.value)}
+                    placeholder="Sending account number"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Account Name From
+                  </label>
+                  <input
+                    type="text"
+                    value={accountFromName}
+                    onChange={(e) => setAccountFromName(e.target.value)}
+                    placeholder="Name on sending account"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Transfer Time
+                  </label>
+                  <input
+                    type="time"
+                    value={transferTime}
+                    onChange={(e) => setTransferTime(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Bank To (Receiving)
+                  </label>
+                  <input
+                    type="text"
+                    value={bankTo}
+                    onChange={(e) => setBankTo(e.target.value)}
+                    placeholder="e.g. Atlantic Bank"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    Account # To
+                  </label>
+                  <input
+                    type="text"
+                    value={accountTo}
+                    onChange={(e) => setAccountTo(e.target.value)}
+                    placeholder="Receiving account number"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Notes
+            </label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              placeholder="Payment notes..."
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm resize-y"
+            />
+          </div>
 
           <button
             type="submit"
