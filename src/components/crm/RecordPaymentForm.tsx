@@ -99,18 +99,22 @@ export function RecordPaymentForm({
 
     if (res.ok) {
       const data = await res.json()
-      console.log('Payment API Response:', data) // ADD THIS TO DEBUG
+
       router.refresh()
       showToast('Payment recorded!')
 
-      // Payload REST API usually wraps the created doc in 'doc'
-      const paymentId = data.doc?.id || data.id
-      if (paymentId) {
-        setReceiptUrl(`/api/payments/receipt/${paymentId}?disposition=inline`)
-        setShowReceiptModal(true) // Open the popup immediately
+      // Use the direct variables your API is returning
+      if (data.receiptUrl) {
+        // Append ?disposition=inline to ensure it renders in the iframe
+        setReceiptUrl(`${data.receiptUrl}?disposition=inline`)
+        setShowReceiptModal(true)
+      } else if (data.paymentId) {
+        // Fallback just in case
+        setReceiptUrl(`/api/payments/receipt/${data.paymentId}?disposition=inline`)
+        setShowReceiptModal(true)
       } else {
-        console.error('Could not find payment ID in response:', data)
-        showToast('Payment saved, but receipt ID was missing.', 'error')
+        console.error('Could not find receipt URL or ID in response:', data)
+        showToast('Payment saved, but receipt could not load.', 'error')
       }
 
       setPaymentSuccess(true)
@@ -126,6 +130,7 @@ export function RecordPaymentForm({
       setReceiptImage(null)
       onSuccess?.()
     } else {
+      // ... error handling else {
       const data = await res.json().catch(() => ({}))
       showToast(data.error || 'Failed to record payment', 'error')
     }
