@@ -2,6 +2,9 @@ import { getPayload } from '@/payload'
 import { headers } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import jsPDF from 'jspdf'
+// ADD THESE:
+import { applyWatermark } from '@/lib/pdf/watermark'
+import { resolveDisposition, pdfHeaders } from '@/lib/pdf/disposition'
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -59,9 +62,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       : (account?.currentBalance ?? 0) + paymentAmount
 
   const balanceAfter =
-    typeof payment.balanceAfter === 'number'
-      ? payment.balanceAfter
-      : account?.currentBalance ?? 0
+    typeof payment.balanceAfter === 'number' ? payment.balanceAfter : (account?.currentBalance ?? 0)
 
   const doc = new jsPDF()
 
@@ -215,12 +216,23 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   })
   doc.text(receiptFooter, 105, pageHeight - 8, { align: 'center' })
   doc.text(`Generated: ${new Date().toLocaleString()}`, 105, pageHeight - 4, { align: 'center' })
+  // ── NEW: APPLY WATERMARK ──
+  const { searchParams } = new URL(request.url)
+  const disposition = resolveDisposition(searchParams.get('disposition'), 'inline')
+
+  // Since the receipt already has the logo and header at the top left,
+  // we use logoPosition: 'none' to prevent a double logo.
+  // We explicitly force 'ISAME MANAGEMENT' as the company name.
+  applyWatermark(doc, {
+    mode: 'external',
+    companyName: 'ISAME MANAGEMENT',
+    logoPosition: 'none',
+  })
 
   const pdfBuffer = Buffer.from(doc.output('arraybuffer'))
+
+  // Replace the return block with this:
   return new NextResponse(pdfBuffer, {
-    headers: {
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `inline; filename="receipt-${payment.id.slice(-8)}.pdf"`,
-    },
+    headers: pdfHeaders(`receipt-${payment.id.slice(-8)}.pdf`, disposition),
   })
 }

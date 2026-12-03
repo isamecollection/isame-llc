@@ -163,7 +163,7 @@ function fadeColor(color: [number, number, number], opacity: number): [number, n
 export function applyWatermark(doc: jsPDF, opts: WatermarkOptions = {}): void {
   const {
     mode = 'external',
-    companyName = 'ISAME COLLECTION LLC.',
+    companyName = 'ISAME MANAGEMENT',
     logoBase64 = null,
     logoFormat = 'PNG',
     logoPosition = 'top-right',
