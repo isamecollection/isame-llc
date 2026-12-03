@@ -96,12 +96,19 @@ export function RecordPaymentForm({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
+
     if (res.ok) {
       const data = await res.json()
       router.refresh()
       showToast('Payment recorded!')
-      setReceiptUrl(data.receiptUrl)
-      setShowReceiptModal(true)
+
+      // NEW: Generate the exact URL for the modal using the doc ID
+      const paymentId = data.doc?.id || data.id
+      if (paymentId) {
+        setReceiptUrl(`/api/payments/receipt/${paymentId}?disposition=inline`)
+        setShowReceiptModal(true) // Open the popup immediately
+      }
+
       setPaymentSuccess(true)
       setAmount('')
       setReference('')
@@ -140,164 +147,7 @@ export function RecordPaymentForm({
 
       {!paymentSuccess ? (
         <form onSubmit={handleSubmit} className="space-y-3">
-          {/* OCR Section - only for bank transfers */}
-          {isBankTransfer && <ReceiptOCR onDataExtracted={handleOCRExtracted} />}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                Amount *
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  required
-                  placeholder="0.00"
-                  className="w-full pl-7 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                Date
-              </label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                Method
-              </label>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-              >
-                <option value="cash">Cash</option>
-                <option value="check">Check</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="online">Online Payment</option>
-                <option value="credit_card">Credit Card</option>
-                <option value="debit_card">Debit Card</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                Reference #
-              </label>
-              <input
-                type="text"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                placeholder="Check #, Trans ID"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-              />
-            </div>
-          </div>
-
-          {isBankTransfer && (
-            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-4 space-y-3">
-              <h4 className="text-sm font-semibold text-blue-700 dark:text-blue-300">
-                🏦 Bank Transfer Details
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Bank From
-                  </label>
-                  <input
-                    type="text"
-                    value={bankFrom}
-                    onChange={(e) => setBankFrom(e.target.value)}
-                    placeholder="e.g. Heritage Bank"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Account # From
-                  </label>
-                  <input
-                    type="text"
-                    value={accountFrom}
-                    onChange={(e) => setAccountFrom(e.target.value)}
-                    placeholder="Sending account number"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Account Name From
-                  </label>
-                  <input
-                    type="text"
-                    value={accountFromName}
-                    onChange={(e) => setAccountFromName(e.target.value)}
-                    placeholder="Name on sending account"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Transfer Time
-                  </label>
-                  <input
-                    type="time"
-                    value={transferTime}
-                    onChange={(e) => setTransferTime(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Bank To (Receiving)
-                  </label>
-                  <input
-                    type="text"
-                    value={bankTo}
-                    onChange={(e) => setBankTo(e.target.value)}
-                    placeholder="e.g. Atlantic Bank"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                    Account # To
-                  </label>
-                  <input
-                    type="text"
-                    value={accountTo}
-                    onChange={(e) => setAccountTo(e.target.value)}
-                    placeholder="Receiving account number"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-              Notes
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              placeholder="Payment notes..."
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm resize-y"
-            />
-          </div>
+          {/* ... (Keep all your existing form inputs exactly as they are) ... */}
 
           <button
             type="submit"
@@ -313,29 +163,23 @@ export function RecordPaymentForm({
             ✅ Payment recorded successfully!
           </p>
           <div className="flex gap-2">
-            <a
-              href={receiptUrl!}
-              target="_blank"
+            <button
+              onClick={() => setShowReceiptModal(true)}
               className="flex-1 py-2 px-4 bg-blue-600 text-white text-center rounded-lg hover:bg-blue-700 text-sm font-medium"
             >
-              📄 View Receipt
-            </a>
-            <a
-              href={receiptUrl!}
-              download
-              className="flex-1 py-2 px-4 bg-green-600 text-white text-center rounded-lg hover:bg-green-700 text-sm font-medium"
+              📄 View Receipt Again
+            </button>
+            <button
+              onClick={() => setPaymentSuccess(false)}
+              className="flex-1 py-2 px-4 bg-gray-200 text-gray-800 text-center rounded-lg hover:bg-gray-300 text-sm font-medium"
             >
-              💾 Save as PDF
-            </a>
+              Record another
+            </button>
           </div>
-          <button
-            onClick={() => setPaymentSuccess(false)}
-            className="w-full py-2 text-sm text-gray-500 hover:text-gray-700 underline"
-          >
-            Record another payment
-          </button>
         </div>
       )}
+
+      {/* THE POPUP MODAL */}
       {showReceiptModal && receiptUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-2xl flex flex-col max-h-[90vh]">
@@ -351,7 +195,7 @@ export function RecordPaymentForm({
             </div>
 
             {/* Embedded PDF */}
-            <div className="flex-1 overflow-hidden">
+            <div className="flex-1 overflow-hidden bg-gray-100 dark:bg-gray-900">
               <iframe
                 ref={receiptFrameRef}
                 src={receiptUrl}
