@@ -99,13 +99,18 @@ export function RecordPaymentForm({
 
     if (res.ok) {
       const data = await res.json()
+      console.log('Payment API Response:', data) // ADD THIS TO DEBUG
       router.refresh()
       showToast('Payment recorded!')
 
+      // Payload REST API usually wraps the created doc in 'doc'
       const paymentId = data.doc?.id || data.id
       if (paymentId) {
         setReceiptUrl(`/api/payments/receipt/${paymentId}?disposition=inline`)
         setShowReceiptModal(true) // Open the popup immediately
+      } else {
+        console.error('Could not find payment ID in response:', data)
+        showToast('Payment saved, but receipt ID was missing.', 'error')
       }
 
       setPaymentSuccess(true)
