@@ -100,24 +100,21 @@ export function RecordPaymentForm({
     if (res.ok) {
       const data = await res.json()
 
-      router.refresh()
-      showToast('Payment recorded!')
-
-      // Use the direct variables your API is returning
-      if (data.receiptUrl) {
-        // Append ?disposition=inline to ensure it renders in the iframe
-        setReceiptUrl(`${data.receiptUrl}?disposition=inline`)
-        setShowReceiptModal(true)
-      } else if (data.paymentId) {
-        // Fallback just in case
-        setReceiptUrl(`/api/payments/receipt/${data.paymentId}?disposition=inline`)
-        setShowReceiptModal(true)
-      } else {
-        console.error('Could not find receipt URL or ID in response:', data)
-        showToast('Payment saved, but receipt could not load.', 'error')
+      // 1. Build receipt URL from paymentId (more reliable than data.receiptUrl)
+      const paymentId = data.paymentId || data.doc?.id
+      if (paymentId) {
+        setReceiptUrl(`/api/payments/receipt/${paymentId}`)
       }
 
+      // 2. Set modal state FIRST, before any refresh
+      setShowReceiptModal(true)
+
+      // 3. Update UI
+      showToast('Payment recorded!')
       setPaymentSuccess(true)
+      onSuccess?.()
+
+      // 4. Reset form fields
       setAmount('')
       setReference('')
       setNotes('')
@@ -128,9 +125,12 @@ export function RecordPaymentForm({
       setAccountTo('')
       setTransferTime('')
       setReceiptImage(null)
-      onSuccess?.()
+
+      // 5. Call router.refresh() LAST with a delay so React can paint the modal
+      setTimeout(() => {
+        router.refresh()
+      }, 500)
     } else {
-      // ... error handling else {
       const data = await res.json().catch(() => ({}))
       showToast(data.error || 'Failed to record payment', 'error')
     }
@@ -372,6 +372,14 @@ export function RecordPaymentForm({
 
             {/* Footer actions */}
             <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+              <a
+                href={receiptUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600"
+              >
+                ↗️ Open in New Tab
+              </a>
               <a
                 href={receiptUrl}
                 download

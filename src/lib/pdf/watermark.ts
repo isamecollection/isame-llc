@@ -1,5 +1,55 @@
 import { Buffer } from 'node:buffer'
+import fs from 'node:fs'
+import path from 'node:path'
 import type jsPDF from 'jspdf'
+
+const FRAUNCES_VFS_NAME = 'Fraunces-Bold.ttf'
+const FRAUNCES_FONT_FAMILY = 'Fraunces'
+
+let cachedFrauncesBase64: string | null | undefined
+
+function loadFrauncesFontBase64(): string | null {
+  if (cachedFrauncesBase64 !== undefined) {
+    return cachedFrauncesBase64
+  }
+
+  const candidates = [
+    path.join(process.cwd(), 'src', 'lib', 'pdf', 'fonts', 'Fraunces-Bold.ttf'),
+    path.join(process.cwd(), 'public', 'fonts', 'Fraunces-Bold.ttf'),
+  ]
+
+  for (const fontPath of candidates) {
+    try {
+      if (fs.existsSync(fontPath)) {
+        cachedFrauncesBase64 = fs.readFileSync(fontPath).toString('base64')
+        return cachedFrauncesBase64
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  console.warn('[PDF] Fraunces-Bold.ttf not found; falling back to Helvetica bold for watermarks')
+  cachedFrauncesBase64 = null
+  return null
+}
+
+function ensureFrauncesFont(doc: jsPDF): boolean {
+  const fontBase64 = loadFrauncesFontBase64()
+  if (!fontBase64) return false
+
+  try {
+    const fontList = doc.getFontList()
+    if (!fontList[FRAUNCES_FONT_FAMILY]?.includes('bold')) {
+      doc.addFileToVFS(FRAUNCES_VFS_NAME, fontBase64)
+      doc.addFont(FRAUNCES_VFS_NAME, FRAUNCES_FONT_FAMILY, 'bold')
+    }
+    return true
+  } catch (error) {
+    console.warn('[PDF] Failed to register Fraunces font; falling back to Helvetica bold:', error)
+    return false
+  }
+}
 
 export type WatermarkMode = 'external' | 'internal' | 'court' | 'none'
 
@@ -182,6 +232,7 @@ export function applyWatermark(doc: jsPDF, opts: WatermarkOptions = {}): void {
     profile.text = companyName
   }
 
+  const hasFraunces = ensureFrauncesFont(doc)
   const pageCount = doc.getNumberOfPages()
 
   for (let page = 1; page <= pageCount; page++) {
@@ -230,7 +281,7 @@ export function applyWatermark(doc: jsPDF, opts: WatermarkOptions = {}): void {
 
       const watermarkColor = color ?? profile.color
 
-      doc.setFont('helvetica', 'bold')
+      doc.setFont(hasFraunces ? FRAUNCES_FONT_FAMILY : 'helvetica', 'bold')
 
       // ==========================================
       // 4. AUTOMATIC TEXT SIZING

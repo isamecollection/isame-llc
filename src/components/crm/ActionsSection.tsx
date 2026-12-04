@@ -21,9 +21,9 @@ export function ActionsSection({
     }
   }, [accountId])
 
-  const handleSuccess = () => {
+  const handleAgreementSuccess = () => {
     refreshBalance()
-    setKey((prev) => prev + 1) // re‑mount forms to clear their state
+    setKey((prev) => prev + 1) // re‑mount agreement form to clear its state
   }
 
   useEffect(() => {
@@ -31,12 +31,13 @@ export function ActionsSection({
   }, [currentBalance])
 
   return (
-    <div className="space-y-6" key={key}>
-      <RecordPaymentForm accountId={accountId} currentBalance={balance} onSuccess={handleSuccess} />
+    <div className="space-y-6">
+      <RecordPaymentForm accountId={accountId} currentBalance={balance} onSuccess={refreshBalance} />
       <CreateAgreementForm
+        key={key}
         accountId={accountId}
         currentBalance={balance}
-        onSuccess={handleSuccess}
+        onSuccess={handleAgreementSuccess}
       />
     </div>
   )
