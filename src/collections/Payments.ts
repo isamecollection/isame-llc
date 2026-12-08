@@ -39,15 +39,15 @@ export const Payments: CollectionConfig = {
       required: true,
     },
     {
-  name: 'balanceBefore',
-  type: 'number',
-  admin: { readOnly: true, description: 'Account balance before this payment was applied' },
-},
-{
-  name: 'balanceAfter',
-  type: 'number',
-  admin: { readOnly: true, description: 'Account balance after this payment was applied' },
-},
+      name: 'balanceBefore',
+      type: 'number',
+      admin: { readOnly: true, description: 'Account balance before this payment was applied' },
+    },
+    {
+      name: 'balanceAfter',
+      type: 'number',
+      admin: { readOnly: true, description: 'Account balance after this payment was applied' },
+    },
     {
       name: 'method',
       type: 'select',
@@ -57,7 +57,7 @@ export const Payments: CollectionConfig = {
       name: 'status',
       type: 'select',
       options: ['pending', 'completed', 'failed', 'refunded'],
-        defaultValue: 'completed',   // ← ADD
+      defaultValue: 'completed', // ← ADD
     },
     {
       name: 'transactionId',
@@ -123,10 +123,48 @@ export const Payments: CollectionConfig = {
   ],
   hooks: {
     beforeChange: [
-      ({ data, req }) => {
-        if (req.user && !data.collectedBy) {
+      async ({ data, originalDoc, operation, req }) => {
+        if (req.user && !data.collectedBy && !originalDoc?.collectedBy) {
           data.collectedBy = req.user.id
         }
+
+        const wasCompleted = originalDoc?.status === 'completed'
+        const nextStatus = data.status ?? originalDoc?.status ?? 'completed'
+        const isCompleted = nextStatus === 'completed'
+
+        const shouldApply =
+          (operation === 'create' && isCompleted) ||
+          (operation === 'update' && isCompleted && !wasCompleted)
+
+        const shouldReverse = operation === 'update' && !isCompleted && wasCompleted
+
+        if (!shouldApply && !shouldReverse) {
+          return data
+        }
+
+        const rawAccount = data.account ?? originalDoc?.account
+        const accountId =
+          typeof rawAccount === 'object' && rawAccount !== null ? rawAccount.id : rawAccount
+
+        if (!accountId) return data
+
+        const account = await req.payload.findByID({
+          collection: 'accounts',
+          id: accountId,
+          req,
+        })
+
+        if (!account) return data
+
+        const paymentAmount = data.amount ?? originalDoc?.amount ?? 0
+        const previousBalance = account.currentBalance ?? 0
+        const balanceDelta = shouldApply ? -paymentAmount : paymentAmount
+        const newBalance = Math.max(0, Math.round((previousBalance + balanceDelta) * 100) / 100)
+
+        data.balanceBefore = previousBalance
+        data.balanceAfter = newBalance
+
+        return data
       },
     ],
     afterChange: [afterChangePayment],

@@ -6,9 +6,6 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
   operation,
   req,
 }) => {
-  const { payload } = req
-
-  // Prevent infinite loops
   if (req.context?.__paymentHookSkip) return doc
 
   const wasCompleted = previousDoc?.status === 'completed'
@@ -22,51 +19,50 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
 
   if (!shouldApply && !shouldReverse) return doc
 
-  const accountId = typeof doc.account === 'string' ? doc.account : doc.account?.id
+  const accountId =
+    typeof doc.account === 'object' && doc.account !== null ? doc.account.id : doc.account
+
   if (!accountId) return doc
 
-  const account = await payload.findByID({ collection: 'accounts', id: accountId })
+  const account = await req.payload.findByID({
+    collection: 'accounts',
+    id: accountId,
+    req,
+  })
+
   if (!account) return doc
 
   const paymentAmount = doc.amount ?? 0
-  const currentBalance = account.currentBalance ?? 0
-  const paymentsReceived = account.paymentsReceived ?? 0
-
-  // Calculate new balances
-  const balanceDelta = shouldApply ? -paymentAmount : paymentAmount
+  const currentPaymentsReceived = account.paymentsReceived ?? 0
   const paymentDelta = shouldApply ? paymentAmount : -paymentAmount
+  const newPaymentsReceived = Math.max(
+    0,
+    Math.round((currentPaymentsReceived + paymentDelta) * 100) / 100,
+  )
 
-  const newBalance = Math.max(0, Math.round((currentBalance + balanceDelta) * 100) / 100)
-  const newPaymentsReceived = Math.max(0, Math.round((paymentsReceived + paymentDelta) * 100) / 100)
+  // Use the snapshot stamped by beforeChange
+  const newBalance = doc.balanceAfter ?? account.currentBalance ?? 0
 
-  // Update account atomically
-  await payload.update({
+  const nextStatus =
+    shouldApply && newBalance <= 0
+      ? 'paid'
+      : shouldReverse && newBalance > 0
+        ? 'active'
+        : account.status
+
+  await req.payload.update({
     collection: 'accounts',
     id: account.id,
     data: {
       currentBalance: newBalance,
       paymentsReceived: newPaymentsReceived,
+      ...(nextStatus !== account.status ? { status: nextStatus } : {}),
     },
     context: { __paymentHookSkip: true },
+    req,
   })
 
-  // Update payment snapshot
-  try {
-    await payload.update({
-      collection: 'payments',
-      id: doc.id,
-      data: {
-        balanceBefore: currentBalance,
-        balanceAfter: newBalance,
-      },
-      context: { __paymentHookSkip: true },
-    })
-  } catch (err) {
-    console.error('Failed to update payment snapshot:', err)
-  }
-
-  // Log event
-  await payload.create({
+  await req.payload.create({
     collection: 'events',
     data: {
       type: shouldApply ? 'payment.received' : 'payment.reversed',
@@ -74,28 +70,12 @@ export const afterChangePayment: CollectionAfterChangeHook = async ({
       data: {
         paymentId: doc.id,
         amount: paymentAmount,
-        balanceBefore: currentBalance,
+        balanceBefore: doc.balanceBefore,
         balanceAfter: newBalance,
       },
     },
+    req,
   })
-
-  // Update account status
-  if (shouldApply && newBalance <= 0) {
-    await payload.update({
-      collection: 'accounts',
-      id: account.id,
-      data: { status: 'paid' },
-      context: { __paymentHookSkip: true },
-    })
-  } else if (shouldReverse && newBalance > 0) {
-    await payload.update({
-      collection: 'accounts',
-      id: account.id,
-      data: { status: 'active' },
-      context: { __paymentHookSkip: true },
-    })
-  }
 
   return doc
 }
